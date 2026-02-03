@@ -1,0 +1,62 @@
+name: CI - Docker Compose
+
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'docker-compose/**'
+      - '.github/workflows/ci-compose.yml'
+  push:
+    branches: [main, master]
+    paths:
+      - 'docker-compose/**'
+      - '.github/workflows/ci-compose.yml'
+
+jobs:
+  validate:
+    name: Validate Compose Stacks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install pyyaml
+
+      - name: Validate shell scripts
+        run: shellcheck docker-compose/*/scripts/*.sh
+
+      - name: Discover and prepare stacks
+        run: |
+          echo "Discovering stacks in docker-compose/..."
+          for stack in docker-compose/*/; do
+            [ -d "$stack" ] || continue
+            [ -f "$stack/docker-compose.yml" ] || continue
+            echo "  Found: $stack"
+            if [ -f "$stack/scripts/generate-env.sh" ]; then
+              echo "    Generating .env..."
+              (cd "$stack" && N8N_ENCRYPTION_KEY=ci_dummy POSTGRES_PASSWORD=ci_dummy REDIS_PASSWORD=ci_dummy ./scripts/generate-env.sh)
+            fi
+          done
+
+      - name: Validate YAML syntax
+        run: |
+          echo "Checking YAML syntax..."
+          for file in $(find . -name "*.yml" -o -name "*.yaml" | grep -v node_modules); do
+            echo "  $file"
+            python3 -c "import yaml; yaml.safe_load(open('$file'))" || exit 1
+          done
+          echo "All YAML files are valid."
+
+      - name: Validate Docker Compose files
+        run: |
+          echo "Validating Docker Compose files..."
+          for stack in docker-compose/*/; do
+            [ -d "$stack" ] || continue
+            [ -f "$stack/docker-compose.yml" ] || continue
+            echo "  $stack"
+            (cd "$stack" && docker compose ps >/dev/null) || exit 1
+            (cd "$stack" && docker compose config --quiet) || exit 1
+          done
+          echo "All Compose files are valid."

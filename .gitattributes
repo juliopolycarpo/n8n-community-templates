@@ -1,0 +1,9 @@
+# Enforce LF for text files
+* text=auto eol=lf
+
+# Do not convert binary files
+*.png -text
+*.jpg -text
+*.jpeg -text
+*.gif -text
+*.pdf -text
